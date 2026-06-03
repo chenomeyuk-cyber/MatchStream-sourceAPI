@@ -254,7 +254,7 @@
       });
     }
 
-    function bukaModal(index) {
+function bukaModal(index) {
       let match = globalMatchData[index];
       document.getElementById('modal-title').innerText = `${match[3]} VS ${match[4]}`;
       
@@ -263,10 +263,18 @@
         let streams = JSON.parse(match[6]);
         streams.forEach(stream => {
           let res = stream.streamInfo ? `${stream.streamInfo.Height}p` : 'Auto';
+          
+          // Nentuin label warna hijau atau merah berdasarkan isPlayed si stream spesifik ini
+          let statusLabel = stream.isPlayed 
+            ? '<span style="background: rgba(76, 175, 80, 0.2); color: #4caf50; padding: 3px 8px; border-radius: 4px; font-size: 0.8em; margin-left: 10px;">🟢 Aktif</span>' 
+            : '<span style="background: rgba(244, 67, 54, 0.2); color: #f44336; padding: 3px 8px; border-radius: 4px; font-size: 0.8em; margin-left: 10px;">🔴 Mati</span>';
+
           modalBody += `
             <div class="stream-item">
               <div style="flex-grow: 1;">
-                <div style="font-size: 1.1em; font-weight: bold; color: #ffeb3b; margin-bottom: 5px;">${stream.type.toUpperCase()} Stream</div>
+                <div style="font-size: 1.1em; font-weight: bold; color: #ffeb3b; margin-bottom: 5px;">
+                  ${stream.type.toUpperCase()} Stream ${statusLabel}
+                </div>
                 <div style="color: #ccc; font-size: 0.9em;">Nama: ${stream.name} | Resolusi: ${res}</div>
               </div>
               <div style="display: flex; gap: 10px;">
@@ -283,7 +291,7 @@
       document.getElementById('modal-body').innerHTML = modalBody;
       document.getElementById('myModal').style.display = 'block';
     }
-
+    
     function tutupModal() {
       document.getElementById('myModal').style.display = 'none';
     }
