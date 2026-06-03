@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Panel Live Stream</title>
+  <style>
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #121212; color: #ffffff; padding: 20px; margin: 0; }
+    h2 { color: #ffeb3b; text-align: center; margin-bottom: 20px; }
+    
+    .filter-container { display: flex; flex-wrap: wrap; gap: 15px; background: #1e1e1e; padding: 20px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #333; }
+    .filter-item { display: flex; flex-direction: column; flex: 1; min-width: 180px; }
+    .filter-item label { margin-bottom: 8px; font-weight: bold; color: #ccc; font-size: 0.9em; }
+    .filter-item input, .filter-item select { padding: 12px; border-radius: 6px; border: 1px solid #444; background: #2a2a2a; color: white; font-size: 1em; cursor: pointer; }
+    .filter-item input:focus, .filter-item select:focus { outline: none; border-color: #ffeb3b; }
+
+    .date-header { background-color: #e50914; color: white; padding: 10px 15px; border-radius: 8px 8px 0 0; margin: 0; font-size: 1.1em; }
+    .table-responsive { overflow-x: auto; background: #1e1e1e; border-radius: 8px; border: 1px solid #333; margin-bottom: 30px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
+    table { width: 100%; border-collapse: collapse; text-align: left; min-width: 800px; }
+    thead { background-color: #2a2a2a; }
+    th { padding: 15px; color: #ffeb3b; font-weight: bold; font-size: 1em; border-bottom: 2px solid #444; }
+    td { padding: 15px; border-bottom: 1px solid #333; vertical-align: middle; }
+    tbody tr:hover { background-color: #252525; }
+    
+    .status-on { color: #4caf50; font-weight: bold; background: rgba(76, 175, 80, 0.1); padding: 5px 10px; border-radius: 4px; display: inline-block; }
+    .status-off { color: #f44336; font-weight: bold; background: rgba(244, 67, 54, 0.1); padding: 5px 10px; border-radius: 4px; display: inline-block; }
+    
+    .btn { display: inline-block; background: #e50914; color: white; padding: 10px 15px; text-decoration: none; border-radius: 6px; font-weight: bold; cursor: pointer; border: none; font-size: 0.9em; transition: 0.2s; }
+    .btn:hover { background: #f40612; transform: scale(1.05); }
+    .btn-disabled { background: #555; color: #aaa; cursor: not-allowed; padding: 10px 15px; border-radius: 6px; font-weight: bold; border: none; font-size: 0.9em; }
+    
+    .modal { display: none; position: fixed; z-index: 999; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.8); backdrop-filter: blur(5px); }
+    .modal-content { background-color: #1e1e1e; margin: 5% auto; padding: 25px; border: 1px solid #444; width: 90%; max-width: 600px; border-radius: 10px; box-shadow: 0 4px 20px rgba(0,0,0,0.5); }
+    .close { color: #aaa; float: right; font-size: 30px; font-weight: bold; cursor: pointer; line-height: 1; }
+    .close:hover { color: #fff; }
+    .stream-item { background: #2a2a2a; padding: 15px; border-radius: 8px; margin-top: 15px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; border-left: 4px solid #e50914; }
+    .btn-copy { background: #2196F3; }
+    .btn-copy:hover { background: #0b7dda; }
+    .btn-preview { background: #4caf50; }
+    .btn-preview:hover { background: #45a049; }
+  </style>
+</head>
+<body>
+
+  <h2>📺 Panel Live Stream Backup</h2>
+
+  <div class="filter-container">
+    <div class="filter-item">
+      <label>🔍 Cari Tim / Liga:</label>
+      <input type="text" id="search-box" placeholder="Ketik nama tim..." onkeyup="terapkanFilter()">
+    </div>
+    <div class="filter-item">
+      <label>📅 Filter Tanggal:</label>
+      <select id="filter-date" onchange="terapkanFilter()">
+        <option value="ALL">Semua Tanggal</option>
+      </select>
+    </div>
+    <div class="filter-item">
+      <label>📡 Filter Status:</label>
+      <select id="filter-status" onchange="terapkanFilter()">
+        <option value="ALL">Semua Status</option>
+        <option value="LIVE">🟢 LIVE</option>
+        <option value="OFFLINE / WAITING">🔴 OFFLINE / WAITING</option>
+      </select>
+    </div>
+    <div class="filter-item">
+      <label>⚽ Filter Liga:</label>
+      <select id="filter-league" onchange="terapkanFilter()">
+        <option value="ALL">Memuat liga...</option>
+      </select>
+    </div>
+  </div>
+
+  <div id="loading" style="text-align: center; color: #aaa; margin-bottom: 20px;">Menyinkronkan data dari server... ⏳</div>
+
+  <div id="match-container" style="display: flex; flex-direction: column; gap: 20px;"></div>
+
+  <div id="myModal" class="modal">
+    <div class="modal-content">
+      <span class="close" onclick="tutupModal()">&times;</span>
+      <h3 id="modal-title" style="color: #ffeb3b; margin-top: 0; border-bottom: 1px solid #444; padding-bottom: 10px;">Detail Stream</h3>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <script>
+    // MASUKIN LINK API GAS LU DI SINI
+    const apiURL = "https://script.google.com/macros/s/AKfycby7du7BeeCSz1ntGjxZgfiGu4q2Evh4HvmTtHwu07QcaLCYrzFHO8HbnCY-3PkMNzju/exec";
+    let globalMatchData = [];
+
+    // Fungsi ngubah string tanggal (dd/mm/yyyy hh:mm:ss) ke angka waktu biar gampang diurutin
+    function parseWaktuIndonesia(waktuStr) {
+      if (!waktuStr) return 0;
+      let parts = waktuStr.split(' ');
+      if (parts.length < 2) return 0;
+      let tgl = parts[0].split('/');
+      let jam = parts[1].split(':');
+      // Format new Date(tahun, bulan (mulai dari 0), tanggal, jam, menit, detik)
+      return new Date(tgl[2], tgl[1] - 1, tgl[0], jam[0], jam[1], jam[2]).getTime();
+    }
+
+    function loadData() {
+      fetch(apiURL, { redirect: "follow" })
+        .then(response => response.json())
+        .then(result => {
+          if(result.status === "success") {
+            // Urutin data otomatis dari jam paling awal sampai paling akhir
+            globalMatchData = result.data.sort((a, b) => parseWaktuIndonesia(a[1]) - parseWaktuIndonesia(b[1]));
+            
+            document.getElementById('loading').style.display = 'none';
+            updateDropdowns(); 
+            terapkanFilter();     
+          }
+        })
+        .catch(error => {
+          console.error('Error narik data:', error);
+          document.getElementById('loading').innerText = "❌ Gagal memuat data, server sibuk.";
+        });
+    }
+
+    // Nyiapin pilihan liga dan tanggal otomatis di dropdown
+    function updateDropdowns() {
+      let filterLiga = document.getElementById('filter-league');
+      let filterTanggal = document.getElementById('filter-date');
+      
+      let ligaTerpilih = filterLiga.value; 
+      let tglTerpilih = filterTanggal.value;
+      
+      let daftarLiga = new Set();
+      let daftarTanggal = new Set();
+
+      globalMatchData.forEach(row => {
+        if (row[2]) daftarLiga.add(row[2]); 
+        if (row[1]) {
+          let tglAja = row[1].split(' ')[0];
+          daftarTanggal.add(tglAja);
+        }
+      }); 
+
+      // Render Dropdown Liga
+      let htmlLiga = '<option value="ALL">🌍 Semua Liga</option>';
+      Array.from(daftarLiga).sort().forEach(liga => {
+        htmlLiga += `<option value="${liga}">${liga}</option>`;
+      });
+      filterLiga.innerHTML = htmlLiga;
+      if(daftarLiga.has(ligaTerpilih)) filterLiga.value = ligaTerpilih;
+
+      // Render Dropdown Tanggal
+      let htmlTgl = '<option value="ALL">🗓️ Semua Tanggal</option>';
+      Array.from(daftarTanggal).sort((a, b) => {
+        let pA = a.split('/'); let pB = b.split('/');
+        return new Date(pA[2], pA[1]-1, pA[0]) - new Date(pB[2], pB[1]-1, pB[0]);
+      }).forEach(tgl => {
+        htmlTgl += `<option value="${tgl}">${tgl}</option>`;
+      });
+      filterTanggal.innerHTML = htmlTgl;
+      if(daftarTanggal.has(tglTerpilih)) filterTanggal.value = tglTerpilih;
+    }
+
+    function terapkanFilter() {
+      let kataKunci = document.getElementById('search-box').value.toLowerCase();
+      let filterStatus = document.getElementById('filter-status').value;
+      let filterLiga = document.getElementById('filter-league').value;
+      let filterTgl = document.getElementById('filter-date').value;
+
+      let container = document.getElementById('match-container');
+      container.innerHTML = ''; 
+
+      // Saring data berdasarkan semua filter yang dipilih user
+      let dataSaringan = globalMatchData.filter(row => {
+        let liga = (row[2] || "").toLowerCase();
+        let home = (row[3] || "").toLowerCase();
+        let away = (row[4] || "").toLowerCase();
+        let statusLive = row[5];
+        let tglAja = row[1] ? row[1].split(' ')[0] : "";
+
+        let cocokKataKunci = home.includes(kataKunci) || away.includes(kataKunci) || liga.includes(kataKunci);
+        let cocokStatus = (filterStatus === "ALL") || (statusLive === filterStatus);
+        let cocokLiga = (filterLiga === "ALL") || (row[2] === filterLiga);
+        let cocokTgl = (filterTgl === "ALL") || (tglAja === filterTgl);
+
+        return cocokKataKunci && cocokStatus && cocokLiga && cocokTgl;
+      });
+
+      if (dataSaringan.length === 0) {
+        container.innerHTML = `<div style="text-align: center; padding: 30px; background: #1e1e1e; border-radius: 8px; color: #aaa;">Data tidak ditemukan. Coba ganti kata pencarian atau filter.</div>`;
+        return;
+      }
+
+      // Kelompokin data yang udah disaring per tanggal biar rapi
+      let dataPerTanggal = {};
+      dataSaringan.forEach(row => {
+        let tanggal = row[1].split(' ')[0]; 
+        if (!dataPerTanggal[tanggal]) dataPerTanggal[tanggal] = [];
+        dataPerTanggal[tanggal].push(row);
+      });
+
+      let tanggalUrut = Object.keys(dataPerTanggal).sort((a, b) => {
+        let [d1, m1, y1] = a.split('/');
+        let [d2, m2, y2] = b.split('/');
+        return new Date(y1, m1-1, d1) - new Date(y2, m2-1, d2);
+      });
+
+      tanggalUrut.forEach(tgl => {
+        let tabelHtml = `
+          <div class="table-responsive">
+            <h3 class="date-header">🗓️ Jadwal: ${tgl}</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th>Jam</th>
+                  <th>Liga</th>
+                  <th>Tim Kandang (Home)</th>
+                  <th>Tim Tandang (Away)</th>
+                  <th>Status</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+        `;
+
+        dataPerTanggal[tgl].forEach(row => {
+          let indexAsli = globalMatchData.indexOf(row);
+          let jam = row[1].split(' ')[1] + " WIB"; 
+          
+          let statusClass = (row[5] === "LIVE") ? 'status-on' : 'status-off'; 
+          let tombolAksi = '';
+          
+          try {
+            let streams = JSON.parse(row[6]);
+            if (streams.length > 0) {
+              tombolAksi = `<button class="btn" onclick="bukaModal(${indexAsli})">▶ Get Stream</button>`;
+            } else {
+              tombolAksi = `<button class="btn-disabled" disabled>Belum Rilis</button>`;
+            }
+          } catch(e) {
+            tombolAksi = `<button class="btn-disabled" disabled>Error</button>`;
+          }
+
+          tabelHtml += `
+            <tr>
+              <td><strong>${jam}</strong></td>
+              <td><strong>${row[2]}</strong></td>
+              <td>${row[3]}</td>
+              <td>${row[4]}</td>
+              <td><span class="${statusClass}">${row[5]}</span></td>
+              <td>${tombolAksi}</td>
+            </tr>
+          `;
+        });
+
+        tabelHtml += `</tbody></table></div>`;
+        container.innerHTML += tabelHtml;
+      });
+    }
+
+    function bukaModal(index) {
+      let match = globalMatchData[index];
+      document.getElementById('modal-title').innerText = `${match[3]} VS ${match[4]}`;
+      
+      let modalBody = '';
+      try {
+        let streams = JSON.parse(match[6]);
+        streams.forEach(stream => {
+          let res = stream.streamInfo ? `${stream.streamInfo.Height}p` : 'Auto';
+          modalBody += `
+            <div class="stream-item">
+              <div style="flex-grow: 1;">
+                <div style="font-size: 1.1em; font-weight: bold; color: #ffeb3b; margin-bottom: 5px;">${stream.type.toUpperCase()} Stream</div>
+                <div style="color: #ccc; font-size: 0.9em;">Nama: ${stream.name} | Resolusi: ${res}</div>
+              </div>
+              <div style="display: flex; gap: 10px;">
+                <button class="btn btn-copy" onclick="copyLink('${stream.url}')">📋 Copy</button>
+                <a href="${stream.url}" target="_blank" class="btn btn-preview">👀 Tonton</a>
+              </div>
+            </div>
+          `;
+        });
+      } catch(e) {
+        modalBody = '<div style="padding: 20px; text-align: center;">Data link rusak atau belum tersedia.</div>';
+      }
+      
+      document.getElementById('modal-body').innerHTML = modalBody;
+      document.getElementById('myModal').style.display = 'block';
+    }
+
+    function tutupModal() {
+      document.getElementById('myModal').style.display = 'none';
+    }
+
+    function copyLink(url) {
+      navigator.clipboard.writeText(url).then(() => {
+        alert("Sukses! Link stream udah di-copy.");
+      }).catch(err => {
+        alert("Gagal copy link, coba blok manual aja.");
+      });
+    }
+
+    window.onclick = function(event) {
+      let modal = document.getElementById('myModal');
+      if (event.target == modal) {
+        tutupModal();
+      }
+    }
+
+    loadData();
+    setInterval(loadData, 30000); 
+  </script>
+</body>
+</html>
